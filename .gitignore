@@ -1,0 +1,8 @@
+# light-harvest working directory (downloaded artifacts + snapshot logs)
+.lh/
+*.bin
+*.meta.json
+
+# editor / OS noise
+*.swp
+.DS_Store
