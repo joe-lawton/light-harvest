@@ -1,0 +1,23 @@
+{
+  "ecosystem": "windows-installer",
+  "vendor": "Disc Soft Ltd",
+  "notes": "Public DAEMON Tools installer endpoints tracked for supply-chain integrity.",
+  "packages": [
+    {
+      "id": "daemon-tools-lite",
+      "name": "DAEMON Tools Lite",
+      "url": "https://www.daemon-tools.cc/download/getDTLite",
+      "expected_signer": "Disc Soft Ltd",
+      "channel": "stable",
+      "cadence_days": 30
+    },
+    {
+      "id": "daemon-tools-ultra",
+      "name": "DAEMON Tools Ultra",
+      "url": "https://www.daemon-tools.cc/download/getDTUltra",
+      "expected_signer": "Disc Soft Ltd",
+      "channel": "stable",
+      "cadence_days": 45
+    }
+  ]
+}
