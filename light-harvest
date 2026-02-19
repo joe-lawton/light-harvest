@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# light-harvest — monitor closed-source installer artifacts for supply-chain tampering.
+#
+# Pipeline: catalog -> harvest -> fingerprint -> diff (vs last snapshot) -> detect -> report.
+set -euo pipefail
+
+LH_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$LH_HOME/lib/harvest.sh"
+. "$LH_HOME/lib/fingerprint.sh"
+. "$LH_HOME/lib/store.sh"
+. "$LH_HOME/lib/diff.sh"
+. "$LH_HOME/lib/detect.sh"
+. "$LH_HOME/lib/report.sh"
+
+CATALOG="${LH_CATALOG:-$LH_HOME/catalog/daemon-tools.json}"
+WORKDIR="${LH_WORKDIR:-.lh}"
+JSON_OUT=false
+
+usage() {
+  cat <<EOF
+usage: light-harvest [--catalog FILE] [--workdir DIR] [--json]
+
+  --catalog FILE   package catalog to harvest (default: catalog/daemon-tools.json)
+  --workdir DIR    where artifacts + snapshot logs live (default: .lh)
+  --json           emit machine-readable JSON instead of a text report
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --catalog) CATALOG="$2"; shift 2;;
+    --workdir) WORKDIR="$2"; shift 2;;
+    --json)    JSON_OUT=true; shift;;
+    -h|--help) usage; exit 0;;
+    *) echo "unknown option: $1" >&2; usage; exit 2;;
+  esac
+done
+
+export LH_STORE="$WORKDIR/snapshots"
+ARTIFACTS="$WORKDIR/artifacts"
+mkdir -p "$ARTIFACTS"
+
+results='[]'
+count="$(jq '.packages | length' "$CATALOG")"
+
+for i in $(seq 0 $((count - 1))); do
+  pkg="$(jq -c ".packages[$i]" "$CATALOG")"
+  id="$(jq -r '.id'   <<<"$pkg")"
+  name="$(jq -r '.name' <<<"$pkg")"
+  url="$(jq -r '.url'  <<<"$pkg")"
+
+  dest="$ARTIFACTS/$id.bin"
+  meta="$ARTIFACTS/$id.meta.json"
+  lh_harvest "$url" "$dest" "$meta"
+  fetch="$(cat "$meta")"
+
+  if [ "$(jq -r '.ok' <<<"$fetch")" = "true" ]; then
+    fp="$(lh_fingerprint "$dest")"
+    snap="$(jq -n --argjson fp "$fp" --arg final "$(jq -r '.final_url' <<<"$fetch")" \
+              '$fp + {final_url:$final}')"
+    prev="$(lh_store_latest "$id")"
+    diff="$(lh_diff "$prev" "$snap")"
+    findings="$(lh_detect "$snap" "$diff")"
+    lh_store_record "$id" "$snap"
+    result="$(jq -n --arg id "$id" --arg name "$name" \
+                --argjson fetch "$fetch" --argjson fp "$fp" --argjson findings "$findings" \
+                '{package_id:$id, name:$name, fetch:$fetch, fingerprint:$fp, findings:$findings}')"
+  else
+    result="$(jq -n --arg id "$id" --arg name "$name" --argjson fetch "$fetch" \
+                '{package_id:$id, name:$name, fetch:$fetch, findings:[]}')"
+  fi
+
+  results="$(jq -c ". + [$result]" <<<"$results")"
+done
+
+if [ "$JSON_OUT" = true ]; then
+  jq '.' <<<"$results"
+else
+  lh_report "$results"
+fi
