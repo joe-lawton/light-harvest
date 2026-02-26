@@ -36,6 +36,14 @@ Run it on a schedule (cron) and the per-package snapshot logs under
 `<workdir>/snapshots/` accumulate the history the differ compares against, so the
 second and later runs are the ones that surface tampering.
 
+## Testing
+
+```sh
+bash test/run-tests.sh
+```
+
+A small, dependency-free suite covering the fingerprint, diff, and detect stages.
+
 ## Status
 
 Early scaffold. See `catalog/` for tracked packages and `lib/` for the pipeline stages.
